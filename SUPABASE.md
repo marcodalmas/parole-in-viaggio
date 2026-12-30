@@ -39,7 +39,7 @@ grant execute on function public.parole_leggi(text), public.parole_salva(text, j
 
 ## 2. Sul primo telefono
 
-Nel gioco tocca il tuo nome in alto → **Sincronizzazione**, inserisci l'indirizzo del progetto (`https://….supabase.co`) e la chiave **publishable** (`sb_publishable_…`), poi **Collega**. Mai la chiave *secret*.
+Nel gioco apri le impostazioni in alto → **Sincronizzazione**, inserisci l'indirizzo del progetto (`https://….supabase.co`) e la chiave **publishable** (`sb_publishable_…`), poi **Collega**. Mai la chiave *secret*.
 
 ## 3. Sugli altri telefoni
 

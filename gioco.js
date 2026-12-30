@@ -49,7 +49,7 @@
       pronto = true; await spedisci(); if (!scrive && !remoto) throw new Error('salvataggio non riuscito, controlla il passo 1 della guida'); esito = `Sincronizzato alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`;
     } catch (e) { esito = `Non sincronizzato: ${e instanceof TypeError ? 'nessuna connessione' : e.message}`; } leggendo = false;
   }
-  addEventListener('online', ricevi); document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(timer); spedisci(); } else ricevi(); });
+  addEventListener('online', ricevi); document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(timer); spedisci(); } else { ricevi(); controlla(); } });
   const b64 = t => btoa(unescape(encodeURIComponent(t))), da64 = t => decodeURIComponent(escape(atob(t.trim())));
   function sincro() {
     const campo = (id, et, v, ph) => { const l = el('label', '', et), i = el('input'); i.id = id; i.value = v || ''; i.placeholder = ph; i.autocomplete = 'off'; i.autocapitalize = 'off'; i.spellcheck = false; l.append(i); return [l, i]; }, st = el('p', '', esito); st.setAttribute('role', 'status');
@@ -57,7 +57,7 @@
     if (conf) {
       const cod = b64(JSON.stringify(conf)), a = el('input'); a.id = 'collega'; a.readOnly = true; a.value = cod; a.setAttribute('aria-label', 'Codice di collegamento'); a.onfocus = () => a.select();
       const cp = bott('Copia il codice', async () => { try { await navigator.clipboard.writeText(cod); cp.textContent = 'Copiato'; } catch { a.focus(); a.setSelectionRange(0, 9999); } });
-      return apri([el('h2', '', 'Sincronizzazione'), st, el('p', '', 'Per collegare un altro telefono, apri lì questa schermata e incolla il codice. Tienilo in famiglia: chi lo ha vede e modifica i progressi.'), a, cp, bott('Scollega questo telefono', () => { conf = ref = null; pronto = false; esito = ''; try { localStorage.removeItem(KS); } catch { } sincro(); }, 'due'), bott('Indietro', scegli, 'due')]);
+      return apri([el('h2', '', 'Sincronizzazione'), st, el('p', '', 'Per collegare un altro telefono, apri lì questa schermata e incolla il codice. Tienilo in famiglia: chi lo ha vede e modifica i progressi.'), a, cp, bott('Scollega questo telefono', () => { conf = ref = null; pronto = false; esito = ''; try { localStorage.removeItem(KS); } catch { } sincro(); }, 'due'), bott('Indietro', impostazioni, 'due')]);
     }
     const [l0, i0] = campo('codcoll', 'Hai già un altro telefono collegato? Incolla il suo codice', '', 'Codice di collegamento'), [l1, i1] = campo('sburl', 'Primo telefono: indirizzo del progetto Supabase', '', 'https://….supabase.co'), [l2, i2] = campo('sbkey', 'Chiave publishable', '', 'sb_publishable_…');
     apri([el('h2', '', 'Sincronizzazione'), el('p', '', 'I progressi restano su questo telefono finché non lo colleghi.'), l0, l1, l2, st, bott('Collega', () => {
@@ -65,16 +65,24 @@
       const url = i1.value.trim().replace(/\/(rest\/v1\/?)?$/, ''), chiave = i2.value.trim(); if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)) { st.textContent = 'L’indirizzo deve essere del tipo https://nome.supabase.co'; return; }
       let ruolo = ''; try { ruolo = JSON.parse(atob(chiave.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).role; } catch { } if (!chiave || /^sb_secret/.test(chiave) || ruolo === 'service_role') { st.textContent = 'Serve la chiave publishable, mai quella secret.'; return; }
       attiva({ url, chiave, codice: [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('') });
-    }), bott('Indietro', scegli, 'due')]);
+    }), bott('Indietro', impostazioni, 'due')]);
   }
 
   // ---------- aggiornamenti dell'app installata ----------
-  const VERSIONE = '1.0.0'; let reg = null, chiesto = false;
-  if (FUORI && 'serviceWorker' in navigator && isSecureContext) { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => reg = r).catch(() => { }); navigator.serviceWorker.addEventListener('controllerchange', () => { if (chiesto) location.reload(); }); }
-  function aggiorna(b) {
-    const pronta = () => { b.textContent = 'Nuova versione: tocca per aggiornare'; b.onclick = () => { chiesto = true; b.textContent = 'Aggiorno…'; reg.waiting?.postMessage('salta'); }; }, attendi = w => { b.textContent = 'Scarico la nuova versione…'; w.addEventListener('statechange', () => { if (w.state === 'installed') pronta(); else if (w.state === 'redundant') b.textContent = 'Scaricamento non riuscito, riprova'; }); };
-    b.textContent = 'Cerca aggiornamenti'; if (reg?.waiting) return pronta();
-    b.onclick = async () => { if (!reg) { b.textContent = 'Aggiornamenti non disponibili qui'; return; } b.textContent = 'Controllo…'; try { await reg.update(); } catch { b.textContent = 'Nessuna connessione, riprova più tardi'; return; } if (reg.waiting) pronta(); else if (reg.installing) attendi(reg.installing); else b.textContent = `Hai già l’ultima versione (${VERSIONE})`; };
+  const VERSIONE = '1.1.0'; let reg = null, chiesto = false;
+  if (FUORI && 'serviceWorker' in navigator && isSecureContext) { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { reg = r; segui(r.installing); r.addEventListener('updatefound', () => segui(r.installing)); avviso(); }).catch(() => { }); navigator.serviceWorker.addEventListener('controllerchange', () => { if (chiesto) location.reload(); }); }
+  const installa = () => { chiesto = true; reg.waiting?.postMessage('salta'); };
+  function avviso() { const b = $('nuova'); b.hidden = !reg?.waiting; b.textContent = 'C’è una nuova versione: tocca per aggiornare'; b.onclick = () => { b.textContent = 'Aggiorno…'; installa(); }; }
+  const segui = w => w?.addEventListener('statechange', () => { if (w.state === 'installed') avviso(); });
+  async function controlla() { if (!reg) return; try { await reg.update(); } catch { } avviso(); }
+  function aggiorna(b, st) {
+    const pronta = () => { st.textContent = 'Nuova versione: tocca per aggiornare'; b.onclick = () => { st.textContent = 'Aggiorno…'; installa(); }; }, attendi = w => { st.textContent = 'Scarico la nuova versione…'; w.addEventListener('statechange', () => { if (w.state === 'installed') pronta(); else if (w.state === 'redundant') st.textContent = 'Non riuscito, riprova'; }); };
+    st.textContent = `Versione ${VERSIONE}`; if (reg?.waiting) return pronta();
+    b.onclick = async () => {
+      if (!FUORI) { st.textContent = `Hai già l’ultima versione (${VERSIONE})`; return; } if (!reg) { st.textContent = 'Non disponibile in questo browser'; return; }
+      st.textContent = 'Controllo…'; try { await reg.update(); } catch { st.textContent = 'Nessuna connessione, riprova più tardi'; return; }
+      if (reg.waiting) pronta(); else if (reg.installing) attendi(reg.installing); else st.textContent = `Hai già l’ultima versione (${VERSIONE})`;
+    };
   }
 
   // ---------- suoni ----------
@@ -109,19 +117,22 @@
   function scegli() {
     if (!vivi().length) return scheda();
     const righe = vivi().map(p => { const r = el('div', 'riga' + (p.id === S.cur ? ' si' : '')), b = el('button'), i = el('img'), t = el('span'); i.src = img(p.av); i.alt = ''; t.append(el('b', 't', p.nome), el('small', '', p.lv >= LIV.length ? 'Viaggio completato' : `${LUOGHI.nome(p.lv / PER | 0)}, livello ${p.lv % PER + 1}`)); b.append(i, t); b.onclick = () => { S.cur = p.id; locale(); chiudi(); mappa(true); regalo(); }; const m = el('button', 'm'); m.setAttribute('aria-label', `Modifica ${p.nome}`); m.innerHTML = '<svg class="i"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>'; m.onclick = () => scheda(p); r.append(b, m); return r; });
-    const suono = bott('', () => { S.suono = !S.suono; suono.textContent = `Suoni: ${S.suono ? 'accesi' : 'spenti'}`; locale(); su.si(); }, 'due'); suono.textContent = `Suoni: ${S.suono ? 'accesi' : 'spenti'}`;
+    apri([el('h2', '', 'Chi gioca?'), ...righe, bott('Nuovo giocatore', () => scheda()), bott('Chiudi', chiudi, 'due')], null, !!S.cur);
+  }
+  function impostazioni() {
+    const riga = (t, v, fn) => { const b = el('button', 'riga'), st = el('small', '', v); b.append(el('span', '', t), st); b.onclick = fn; return [b, st]; };
+    const [suoni, ss] = riga('Suoni', S.suono ? 'Accesi' : 'Spenti', () => { S.suono = !S.suono; ss.textContent = S.suono ? 'Accesi' : 'Spenti'; locale(); su.si(); }), [gio] = riga('Giocatori', io()?.nome || '', () => scegli()), [agg, sa] = riga('Cerca aggiornamenti', ''), [sin] = riga('Sincronizzazione', FUORI ? conf ? 'Attiva' : 'Non attiva' : 'Automatica', () => FUORI && sincro()); aggiorna(agg, sa);
     const ul = el('ul'); ['Scorri il dito da una lettera all’altra e stacca: la parola va nel cruciverba.', 'Più comodo a tocchi? Tocca le lettere una alla volta, poi la parola con la spunta.', 'Le parole giuste che non sono nello schema valgono una gemma ciascuna.', 'La lampadina scopre una lettera, i tre quadretti una parola intera.', 'Ogni giorno ricevi 15 gemme in regalo.'].forEach(t => ul.append(el('li', '', t)));
-    const agg = FUORI && bott('', null, 'due'); if (agg) aggiorna(agg);
-    apri([el('h2', '', 'Chi gioca?'), ...righe, bott('Nuovo giocatore', () => scheda()), suono, FUORI && bott(`Sincronizzazione: ${conf ? 'attiva' : 'non attiva'}`, sincro, 'due'), agg, el('h3', '', 'Come si gioca'), ul, bott('Chiudi', chiudi, 'due')], null, !!S.cur);
+    apri([el('h2', '', 'Impostazioni'), agg, suoni, gio, sin, el('h3', '', 'Come si gioca'), ul, bott('Chiudi', chiudi, 'due')]);
   }
   function regalo() { const p = io(); if (!p || p.giorno === oggi()) return; p.giorno = oggi(); p.gem += 15; salva(); gemme(); apri([el('h2', '', `Si riparte, ${p.nome}!`), el('p', '', 'Ecco il regalo di oggi.'), premio(15), bott('Grazie', chiudi)]); }
 
   // ---------- mappa ----------
   const grigio = cv => { const c = cv.getContext('2d'); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'saturation'; c.fillStyle = 'rgba(128,128,128,.8)'; c.fillRect(0, 0, cv.width, cv.height); c.globalCompositeOperation = 'source-over'; c.fillStyle = 'rgba(225,232,240,.38)'; c.fillRect(0, 0, cv.width, cv.height); c.restore(); };
-  const occhio = new IntersectionObserver(v => v.forEach(x => { if (!x.isIntersecting) return; occhio.unobserve(x.target); const cv = x.target, i = +cv.dataset.i, r = cv.clientWidth / cv.clientHeight, W = Math.min(1000, cv.clientWidth * Math.min(2.5, devicePixelRatio || 1)); cv.width = W; cv.height = W / r; const h = 430 / r; LUOGHI.disegna(cv, i, [0, i ? 330 : 548 - h, 430, h]); if (cv.dataset.g) grigio(cv); }), { root: $('mappa'), rootMargin: '500px' });
+  const occhio = new IntersectionObserver(v => v.forEach(x => { if (!x.isIntersecting) return; occhio.unobserve(x.target); const cv = x.target, i = +cv.dataset.i, r = cv.clientWidth / cv.clientHeight, W = Math.round(Math.min(1300, cv.clientWidth * Math.min(3, devicePixelRatio || 1))); cv.width = W; cv.height = W / r; const h = 430 / r; LUOGHI.disegna(cv, i, [0, i ? 330 : 548 - h, 430, h]); if (cv.dataset.g) grigio(cv); }), { root: $('mappa'), rootMargin: '500px' });
   function mappa(centra) {
     const p = io(); gemme(); $('chinome').textContent = p?.nome || ''; $('chiimg').src = img(p?.av); const lv = p?.lv || 0, qui = Math.min(LUOGHI.n - 1, lv / PER | 0), m = $('mappa'), y = m.scrollTop;
-    m.replaceChildren(el('h1', '', 'Parole in Viaggio')); occhio.disconnect();
+    m.replaceChildren(el('h1', '', 'Words')); occhio.disconnect();
     for (let i = 0; i < LUOGHI.n; i++) {
       const fatti = Math.max(0, Math.min(PER, lv - i * PER)), chiusa = i > qui, b = el('button', 'tappa' + (chiusa ? ' chiusa' : '') + (i ? '' : ' prima')); b.style.setProperty('--c', LUOGHI.col(i));
       const cv = el('canvas'); cv.dataset.i = i; if (chiusa) cv.dataset.g = 1; const r = el('div', 'barra'); r.append(el('b', 't', LUOGHI.nome(i)));
@@ -134,14 +145,14 @@
     $('continua').onclick = () => lv >= LIV.length ? cartolina(LUOGHI.n - 1) : p ? gioca(lv) : scegli();
     const q = $('qui'); m.scrollTop = !centra ? y : qui && q ? q.offsetTop - (m.clientHeight - q.offsetHeight) / 2 : 0;
   }
-  function carto(i) { const d = el('div', 'carto'), cv = el('canvas'); cv.width = 860; cv.height = 580; LUOGHI.disegna(cv, i, [0, 280, 430, 290]); d.append(cv, el('h2', '', LUOGHI.nome(i)), el('p', '', LUOGHI.fatto(i))); return d; }
+  function carto(i) { const d = el('div', 'carto'), cv = el('canvas'); cv.width = 1075; cv.height = 725; LUOGHI.disegna(cv, i, [0, 280, 430, 290]); d.append(cv, el('h2', '', LUOGHI.nome(i)), el('p', '', LUOGHI.fatto(i))); return d; }
   function cartolina(i) { const g = el('div', 'liv'); for (let k = 0; k < PER; k++) { const b = bott(k + 1, () => { chiudi(); gioca(i * PER + k); }, ''); b.setAttribute('aria-label', `Rigioca il livello ${k + 1}`); g.append(b); } apri([carto(i), el('h3', '', 'Rigioca un livello'), g, bott('Chiudi', chiudi, 'due')], LUOGHI.col(i)); }
-  $('chi').onclick = () => scegli();
+  $('chi').onclick = () => scegli(); $('opzioni').onclick = impostazioni;
 
   // ---------- partita ----------
   let G = null, sel = [], tocco = false, giu = false, ult = null, mosso = false, nt = 0, occupato = false;
   const vero = () => G.n === io().lv; // livello nuovo, non rigiocato
-  function sfondo() { const cv = $('sfondo'), W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return; const d = Math.min(2, devicePixelRatio || 1); cv.width = W * d; cv.height = H * d; const a = W / H; let w = 430, h = 430 / a; if (h > 932) { h = 932; w = 932 * a; } const y = h < 420 ? 200 : (932 - h) * .4; LUOGHI.disegna(cv, G.t, [(430 - w) / 2, y, w, h]); }
+  function sfondo() { const cv = $('sfondo'), W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return; const d = Math.min(3, devicePixelRatio || 1); cv.width = W * d; cv.height = H * d; const a = W / H; let w = 430, h = 430 / a; if (h > 932) { h = 932; w = 932 * a; } const y = h < 420 ? 200 : (932 - h) * .4; LUOGHI.disegna(cv, G.t, [(430 - w) / 2, y, w, h]); }
   function gioca(n) {
     const p = io(), d = LIV[n]; if (!p || !d) return; const v = n === p.lv; if (v) { p.f ||= []; p.h ||= []; p.b ||= []; }
     G = { n, d, t: n / PER | 0, f: new Set(v ? p.f.filter(w => d.p.some(x => x[0] === w)) : []), h: new Set(v ? p.h : []), b: new Set(v ? p.b : []), l: [...d.l], q: {} };

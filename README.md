@@ -1,4 +1,4 @@
-# Parole in Viaggio
+# Words
 
 Gioco di parole per telefono: 140 livelli in 14 tappe, da Artegna a Praia do Castelejo. Si installa dalla pagina web e funziona anche senza connessione.
 
